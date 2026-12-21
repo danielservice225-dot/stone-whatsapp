@@ -9,7 +9,7 @@ from .evolution import send_text
 
 logging.basicConfig(level=settings.log_level.upper())
 logger = logging.getLogger("stone-whatsapp")
-app = FastAPI(title="Stone Personal AI", version="1.1.0")
+app = FastAPI(title="Stone Personal AI", version="1.2.0")
 
 @app.get("/")
 async def root():
@@ -20,7 +20,8 @@ async def health():
     return {
         "status": "ok",
         "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance),
-        "ai_configured": bool(settings.gemini_api_key and settings.gemini_api_key != "replace_me"),
+        "ai_configured": bool(settings.ollama_api_key and settings.ollama_base_url and settings.ollama_model),
+        "ai_provider": "ollama",
         "owner_configured": bool(settings.owner_number_digits),
     }
 
@@ -59,7 +60,6 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
         return {"received": True, "ignored": True}
     number, message_text, message_id = extracted
 
-    # Fail closed: only the configured personal owner number may command STONE.
     owner = settings.owner_number_digits
     sender = "".join(ch for ch in number if ch.isdigit())
     if not owner or not hmac.compare_digest(sender, owner):
@@ -76,8 +76,8 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     try:
         reply = generate_reply(message_text, history(chat_id))
     except Exception:
-        logger.exception("AI generation failed")
-        reply = "Je rencontre un problème technique. Réessaie dans quelques instants."
+        logger.exception("Ollama generation failed")
+        reply = "Je rencontre un problème avec le service IA Ollama. Vérifie la configuration ou réessaie dans quelques instants."
     add_message(chat_id, "assistant", reply)
     try:
         await send_text(number, reply)
