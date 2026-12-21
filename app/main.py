@@ -9,15 +9,20 @@ from .evolution import send_text
 
 logging.basicConfig(level=settings.log_level.upper())
 logger = logging.getLogger("stone-whatsapp")
-app = FastAPI(title="Stone WhatsApp API", version="1.0.0")
+app = FastAPI(title="Stone Personal AI", version="1.1.0")
 
 @app.get("/")
 async def root():
-    return {"service": settings.bot_name, "status": "online"}
+    return {"service": settings.bot_name, "status": "online", "mode": "personal_assistant"}
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance), "ai_configured": bool(settings.gemini_api_key and settings.gemini_api_key != "replace_me")}
+    return {
+        "status": "ok",
+        "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance),
+        "ai_configured": bool(settings.gemini_api_key and settings.gemini_api_key != "replace_me"),
+        "owner_configured": bool(settings.owner_number_digits),
+    }
 
 def extract_message(payload: dict):
     data = payload.get("data") or {}
@@ -33,12 +38,11 @@ def extract_message(payload: dict):
     message_id = key.get("id") or data.get("id")
     if not text or not remote or remote.endswith("@g.us") or remote == "status@broadcast":
         return None
-    number = remote.split("@", 1)[0]
+    number = remote.split("@", 1)[0].split(":", 1)[0]
     return number, str(text).strip(), str(message_id or "")
 
 @app.post("/webhook/evolution")
 async def evolution_webhook(request: Request, x_webhook_secret: str | None = Header(default=None)):
-    raw = await request.body()
     if settings.evolution_webhook_secret:
         supplied = x_webhook_secret or request.query_params.get("secret", "")
         if not hmac.compare_digest(supplied, settings.evolution_webhook_secret):
@@ -53,21 +57,27 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     extracted = extract_message(payload)
     if not extracted:
         return {"received": True, "ignored": True}
-    number, text, message_id = extracted
+    number, message_text, message_id = extracted
+
+    # Fail closed: only the configured personal owner number may command STONE.
+    owner = settings.owner_number_digits
+    sender = "".join(ch for ch in number if ch.isdigit())
+    if not owner or not hmac.compare_digest(sender, owner):
+        logger.info("Ignored message from non-owner sender")
+        return {"received": True, "ignored": True}
+
     if message_id and seen(message_id):
         return {"received": True, "duplicate": True}
     if message_id:
         mark_seen(message_id)
-    chat_id = number
-    add_message(chat_id, "user", text)
-    if any(keyword in text.lower() for keyword in settings.handoff_keywords):
-        reply = "Je transmets votre demande à un conseiller humain. Merci de patienter."
-    else:
-        try:
-            reply = generate_reply(text, history(chat_id))
-        except Exception:
-            logger.exception("AI generation failed")
-            reply = "Désolé, je rencontre un problème technique. Réessaie dans quelques instants."
+
+    chat_id = owner
+    add_message(chat_id, "user", message_text)
+    try:
+        reply = generate_reply(message_text, history(chat_id))
+    except Exception:
+        logger.exception("AI generation failed")
+        reply = "Je rencontre un problème technique. Réessaie dans quelques instants."
     add_message(chat_id, "assistant", reply)
     try:
         await send_text(number, reply)
