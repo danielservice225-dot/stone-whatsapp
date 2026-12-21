@@ -1,44 +1,40 @@
-# Stone WhatsApp
+# STONE WHATSAPP
 
-Assistant WhatsApp IA configurable, basé sur FastAPI et Evolution API.
+Assistant IA personnel WhatsApp, basé sur FastAPI, Evolution API et Gemini.
 
-## Fonctions
-- Webhook Evolution API avec validation des événements et déduplication des messages.
-- Réponses IA via Google Gemini (clé et modèle configurables).
-- Instructions, identité, langue et message d'accueil personnalisables.
-- Mémoire conversationnelle SQLite (remplaçable par PostgreSQL).
-- Recherche contextuelle simple dans les fichiers texte de `knowledge/`.
-- Mode transfert humain configurable par mots-clés.
-- Endpoints de santé et de statut.
+## Mode personnel
+- Le numéro WhatsApp Business dédié héberge l'identité WhatsApp de STONE.
+- Seul le numéro personnel défini dans `OWNER_WHATSAPP_NUMBER` est autorisé à lui donner des instructions.
+- Les messages des autres numéros et des groupes sont ignorés.
+- La mémoire conversationnelle est conservée dans SQLite (sur un stockage persistant en production).
+- Les actions externes doivent être ajoutées via des outils connectés et contrôlés ; le modèle ne doit jamais prétendre avoir effectué une action sans résultat vérifié.
 
 ## Démarrage local
 1. Python 3.11+
 2. `python -m venv .venv`
 3. Active l'environnement puis `pip install -r requirements.txt`
-4. Copie `.env.example` vers `.env` et complète les valeurs.
+4. Copie `.env.example` vers `.env` et complète les variables.
 5. `uvicorn app.main:app --reload`
 
 API : `http://localhost:8000`; documentation : `/docs`.
 
 ## Configuration
-Complète `.env` avec les accès Evolution API et Gemini. Ne publie jamais le fichier `.env`.
-Ajoute tes propres informations dans `knowledge/` (fichiers .txt ou .md). Les consignes du bot se règlent avec `BOT_SYSTEM_PROMPT`.
+Renseigne les variables dans l'espace sécurisé de l'hébergeur, jamais dans GitHub :
+- `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`
+- `EVOLUTION_WEBHOOK_SECRET`
+- `OWNER_WHATSAPP_NUMBER` : numéro personnel autorisé, avec indicatif pays et sans signe +.
+- `GEMINI_API_KEY`
 
-## Webhook
-Configure Evolution API pour envoyer les événements de messages reçus à :
+Configure le webhook Evolution API vers :
 `https://TON-DOMAINE/webhook/evolution`
+Abonne-le à l'événement `MESSAGES_UPSERT`.
 
-L'API ignore les messages sortants et les événements non pertinents. Vérifie le format exact des événements de ta version Evolution API avant la mise en production.
+## Sécurité
+- Ne partage jamais les clés API, codes OTP, QR codes ou identifiants.
+- Seul le numéro propriétaire configuré est autorisé.
+- Les actions à impact externe (paiement, suppression, publication, envoi important) doivent demander une confirmation.
+- Vérifie la compatibilité du payload avec la version Evolution API déployée.
+- Pour la production, utilise une base PostgreSQL ou un disque persistant : le système de fichiers d'un service gratuit peut être éphémère.
 
-## Déploiement
-Un `Dockerfile` est fourni. Configure les variables d'environnement sur ton hébergeur et monte un volume persistant sur `/app/data` pour conserver la mémoire SQLite. Pour plusieurs instances, utilise PostgreSQL/Redis avant mise en production.
-
-## Sécurité et limites
-- Les clés restent dans les variables d'environnement.
-- Configure `WEBHOOK_SECRET` si ton infrastructure permet de transmettre un secret au webhook.
-- Prévois HTTPS, limitation de débit et authentification d'administration avant exposition publique.
-- La recherche locale est volontairement légère ; ce socle n'intègre pas encore ChromaDB ni n8n.
-- Le dépôt de référence est sous licence MIT ; ce projet est une implémentation indépendante inspirée de son architecture, pas une copie certifiée identique.
-
-## Licence
-MIT
+## Limites actuelles
+Ce dépôt constitue le socle WhatsApp personnel : réception, filtrage propriétaire, réponse IA et mémoire locale. Les outils d'exécution GitHub, Gmail, Render, Vercel et les tâches planifiées ne sont pas encore implémentés dans ce backend. Evolution API doit être hébergée et configurée séparément.
