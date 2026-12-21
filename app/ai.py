@@ -1,23 +1,43 @@
-from google import genai
-from google.genai import types
+import httpx
 from .config import settings
 from .knowledge import retrieve
 
+
 def generate_reply(user_text: str, messages: list[dict]) -> str:
-    if not settings.gemini_api_key or settings.gemini_api_key == "replace_me":
-        return "Le service IA n'est pas encore configuré. L'administrateur doit ajouter la clé Gemini."
-    client = genai.Client(api_key=settings.gemini_api_key)
+    if not settings.ollama_api_key:
+        return "Le service IA Ollama n'est pas encore configuré. L'administrateur doit ajouter OLLAMA_API_KEY dans Render."
+
     context = retrieve(user_text)
     instructions = settings.bot_system_prompt
     if context:
         instructions += "\n\nInformations de référence (à utiliser si pertinentes) :\n" + context
-    contents = []
+
+    conversation = []
     for item in messages[-12:]:
-        role = "model" if item["role"] == "assistant" else "user"
-        contents.append(types.Content(role=role, parts=[types.Part.from_text(text=item["content"])]))
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=contents,
-        config=types.GenerateContentConfig(system_instruction=instructions, temperature=0.4),
+        role = "assistant" if item["role"] == "assistant" else "user"
+        conversation.append({"role": role, "content": item["content"]})
+
+    # Ensure the current user message is present when the caller has not appended it yet.
+    if not conversation or conversation[-1]["role"] != "user" or conversation[-1]["content"] != user_text:
+        conversation.append({"role": "user", "content": user_text})
+
+    response = httpx.post(
+        f"{settings.ollama_base_url.rstrip('/')}/api/chat",
+        headers={
+            "Authorization": f"Bearer {settings.ollama_api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": settings.ollama_model,
+            "messages": [
+                {"role": "system", "content": instructions},
+                *conversation,
+            ],
+            "stream": False,
+        },
+        timeout=120.0,
     )
-    return (response.text or "").strip() or "Je n'ai pas pu formuler une réponse. Peux-tu reformuler ?"
+    response.raise_for_status()
+    data = response.json()
+    answer = (data.get("message") or {}).get("content", "").strip()
+    return answer or "Je n'ai pas pu formuler une réponse. Peux-tu reformuler ?"
