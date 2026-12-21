@@ -1,4 +1,4 @@
-import httpx
+import ollama
 from .config import settings
 from .knowledge import retrieve
 
@@ -17,27 +17,19 @@ def generate_reply(user_text: str, messages: list[dict]) -> str:
         role = "assistant" if item["role"] == "assistant" else "user"
         conversation.append({"role": role, "content": item["content"]})
 
-    # Ensure the current user message is present when the caller has not appended it yet.
     if not conversation or conversation[-1]["role"] != "user" or conversation[-1]["content"] != user_text:
         conversation.append({"role": "user", "content": user_text})
 
-    response = httpx.post(
-        f"{settings.ollama_base_url.rstrip('/')}/api/chat",
-        headers={
-            "Authorization": f"Bearer {settings.ollama_api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": settings.ollama_model,
-            "messages": [
-                {"role": "system", "content": instructions},
-                *conversation,
-            ],
-            "stream": False,
-        },
-        timeout=120.0,
+    client = ollama.Client(
+        host=settings.ollama_base_url,
+        headers={"Authorization": "Bearer " + settings.ollama_api_key},
     )
-    response.raise_for_status()
-    data = response.json()
-    answer = (data.get("message") or {}).get("content", "").strip()
+    response = client.chat(
+        model=settings.ollama_model,
+        messages=[
+            {"role": "system", "content": instructions},
+            *conversation,
+        ],
+    )
+    answer = (response.message.content or "").strip()
     return answer or "Je n'ai pas pu formuler une réponse. Peux-tu reformuler ?"
