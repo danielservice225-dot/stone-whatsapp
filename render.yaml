@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: stone-whatsapp
+    runtime: python
+    region: frankfurt
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: EVOLUTION_API_URL
+        sync: false
+      - key: EVOLUTION_API_KEY
+        sync: false
+      - key: EVOLUTION_INSTANCE
+        sync: false
+      - key: EVOLUTION_WEBHOOK_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
+      - key: BOT_NAME
+        value: Stone
+      - key: BOT_LANGUAGE
+        value: fr
+      - key: BOT_SYSTEM_PROMPT
+        value: "Tu es un assistant WhatsApp utile, poli et professionnel. Réponds clairement et brièvement. N'invente jamais une information."
+      - key: HUMAN_HANDOFF_KEYWORDS
+        value: agent,humain,conseiller
+      - key: DATABASE_PATH
+        value: /tmp/stone_whatsapp.sqlite3
+      - key: KNOWLEDGE_DIR
+        value: knowledge
+      - key: LOG_LEVEL
+        value: INFO
