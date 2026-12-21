@@ -7,8 +7,9 @@ class Settings(BaseSettings):
     evolution_instance: str = ""
     evolution_webhook_secret: str = ""
     owner_whatsapp_number: str = ""
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    ollama_api_key: str = ""
+    ollama_base_url: str = "https://ollama.com"
+    ollama_model: str = "gemma4:31b"
     bot_name: str = "Stone"
     bot_language: str = "fr"
     bot_system_prompt: str = (
