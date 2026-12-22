@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     evolution_instance: str = ""
     evolution_webhook_secret: str = ""
     owner_whatsapp_number: str = ""
+    # STONE AI hébergé sur Hugging Face Spaces (privé).
+    stone_space_id: str = "danielservice/stone-ai-api"
+    hf_token: str = ""
+    # Fournisseur de secours conservé pour faciliter le retour arrière.
     ollama_api_key: str = ""
     ollama_base_url: str = "https://ollama.com"
     ollama_model: str = "glm-5.3-flash"
