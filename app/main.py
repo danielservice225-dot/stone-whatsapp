@@ -17,11 +17,12 @@ async def root():
 
 @app.get("/health")
 async def health():
+    provider = "huggingface-space" if settings.hf_token else ("ollama" if settings.ollama_api_key else "none")
     return {
         "status": "ok",
         "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance),
-        "ai_configured": bool(settings.ollama_api_key and settings.ollama_base_url and settings.ollama_model),
-        "ai_provider": "ollama",
+        "ai_configured": provider != "none",
+        "ai_provider": provider,
         "owner_configured": bool(settings.owner_number_digits),
     }
 
@@ -76,8 +77,8 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     try:
         reply = generate_reply(message_text, history(chat_id))
     except Exception:
-        logger.exception("Ollama generation failed")
-        reply = "Je rencontre un problème avec le service IA Ollama. Vérifie la configuration ou réessaie dans quelques instants."
+        logger.exception("STONE AI generation failed")
+        reply = "Je rencontre un problème avec le service STONE AI. Vérifie la configuration ou réessaie dans quelques instants."
     add_message(chat_id, "assistant", reply)
     try:
         await send_text(number, reply)
