@@ -1,15 +1,22 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
     evolution_api_url: str = ""
     evolution_api_key: str = ""
     evolution_instance: str = ""
     evolution_webhook_secret: str = ""
     owner_whatsapp_number: str = ""
-    ollama_api_key: str = ""
-    ollama_base_url: str = "https://ollama.com"
-    ollama_model: str = "glm-5.3-flash"
+
+    ai_api_url: str = ""
+    ai_api_key: str = ""
+    ai_task: str = "dialogue"
+    ai_lang: str = "fr"
+    ai_max_new_tokens: int = 400
+    ai_timeout_seconds: float = 90.0
+
     bot_name: str = "Stone"
     bot_language: str = "fr"
     bot_system_prompt: str = (
@@ -35,5 +42,6 @@ class Settings(BaseSettings):
     @property
     def owner_number_digits(self) -> str:
         return "".join(ch for ch in self.owner_whatsapp_number if ch.isdigit())
+
 
 settings = Settings()
