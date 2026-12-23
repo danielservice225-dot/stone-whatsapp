@@ -1,4 +1,3 @@
-import hashlib
 import hmac
 import logging
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -9,21 +8,24 @@ from .evolution import send_text
 
 logging.basicConfig(level=settings.log_level.upper())
 logger = logging.getLogger("stone-whatsapp")
-app = FastAPI(title="Stone Personal AI", version="1.2.0")
+app = FastAPI(title="Stone Personal AI", version="1.3.0")
+
 
 @app.get("/")
 async def root():
     return {"service": settings.bot_name, "status": "online", "mode": "personal_assistant"}
+
 
 @app.get("/health")
 async def health():
     return {
         "status": "ok",
         "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance),
-        "ai_configured": bool(settings.ollama_api_key and settings.ollama_base_url and settings.ollama_model),
-        "ai_provider": "ollama",
+        "ai_configured": bool(settings.ai_api_url and settings.ai_api_key),
+        "ai_provider": "stone_ai_api",
         "owner_configured": bool(settings.owner_number_digits),
     }
+
 
 def extract_message(payload: dict):
     data = payload.get("data") or {}
@@ -31,16 +33,19 @@ def extract_message(payload: dict):
     if key.get("fromMe") is True:
         return None
     message = data.get("message") or {}
-    text = (message.get("conversation") or
-            (message.get("extendedTextMessage") or {}).get("text") or
-            ((message.get("imageMessage") or {}).get("caption")) or
-            ((message.get("videoMessage") or {}).get("caption")))
+    text = (
+        message.get("conversation")
+        or (message.get("extendedTextMessage") or {}).get("text")
+        or ((message.get("imageMessage") or {}).get("caption"))
+        or ((message.get("videoMessage") or {}).get("caption"))
+    )
     remote = key.get("remoteJid") or data.get("remoteJid")
     message_id = key.get("id") or data.get("id")
     if not text or not remote or remote.endswith("@g.us") or remote == "status@broadcast":
         return None
     number = remote.split("@", 1)[0].split(":", 1)[0]
     return number, str(text).strip(), str(message_id or "")
+
 
 @app.post("/webhook/evolution")
 async def evolution_webhook(request: Request, x_webhook_secret: str | None = Header(default=None)):
@@ -76,8 +81,8 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     try:
         reply = generate_reply(message_text, history(chat_id))
     except Exception:
-        logger.exception("Ollama generation failed")
-        reply = "Je rencontre un problème avec le service IA Ollama. Vérifie la configuration ou réessaie dans quelques instants."
+        logger.exception("STONE AI API generation failed")
+        reply = "Je rencontre un problème avec le service IA STONE. Vérifie que ton API et ton tunnel Cloudflare sont actifs, puis réessaie."
     add_message(chat_id, "assistant", reply)
     try:
         await send_text(number, reply)
