@@ -8,7 +8,7 @@ from .evolution import send_text
 
 logging.basicConfig(level=settings.log_level.upper())
 logger = logging.getLogger("stone-whatsapp")
-app = FastAPI(title="Stone Personal AI", version="1.3.0")
+app = FastAPI(title="Stone Personal AI", version="1.4.0")
 
 
 @app.get("/")
@@ -22,8 +22,10 @@ async def health():
         "status": "ok",
         "evolution_configured": bool(settings.evolution_api_url and settings.evolution_api_key and settings.evolution_instance),
         "ai_configured": bool(settings.ai_api_url and settings.ai_api_key),
-        "ai_provider": "stone_ai_api",
+        "ai_provider": "custom_stone_ai_api",
+        "ai_endpoint": settings.ai_api_url.rstrip("/") if settings.ai_api_url else None,
         "owner_configured": bool(settings.owner_number_digits),
+        "webhook_paths": ["/webhook", "/webhook/evolution"],
     }
 
 
@@ -38,6 +40,7 @@ def extract_message(payload: dict):
         or (message.get("extendedTextMessage") or {}).get("text")
         or ((message.get("imageMessage") or {}).get("caption"))
         or ((message.get("videoMessage") or {}).get("caption"))
+        or ((message.get("documentMessage") or {}).get("caption"))
     )
     remote = key.get("remoteJid") or data.get("remoteJid")
     message_id = key.get("id") or data.get("id")
@@ -47,6 +50,7 @@ def extract_message(payload: dict):
     return number, str(text).strip(), str(message_id or "")
 
 
+@app.post("/webhook")
 @app.post("/webhook/evolution")
 async def evolution_webhook(request: Request, x_webhook_secret: str | None = Header(default=None)):
     if settings.evolution_webhook_secret:
@@ -57,9 +61,12 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
         payload = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON")
-    event = str(payload.get("event", "")).lower()
-    if event and "messages.upsert" not in event:
-        return {"received": True, "ignored": True}
+
+    event = str(payload.get("event", "")).strip().lower().replace("_", ".")
+    if event and event != "messages.upsert":
+        logger.info("Evolution event ignored: %s", event)
+        return {"received": True, "ignored": True, "event": event}
+
     extracted = extract_message(payload)
     if not extracted:
         return {"received": True, "ignored": True}
@@ -69,7 +76,7 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     sender = "".join(ch for ch in number if ch.isdigit())
     if not owner or not hmac.compare_digest(sender, owner):
         logger.info("Ignored message from non-owner sender")
-        return {"received": True, "ignored": True}
+        return {"received": True, "ignored": True, "reason": "non_owner"}
 
     if message_id and seen(message_id):
         return {"received": True, "duplicate": True}
@@ -81,12 +88,12 @@ async def evolution_webhook(request: Request, x_webhook_secret: str | None = Hea
     try:
         reply = generate_reply(message_text, history(chat_id))
     except Exception:
-        logger.exception("STONE AI API generation failed")
-        reply = "Je rencontre un problème avec le service IA STONE. Vérifie que ton API et ton tunnel Cloudflare sont actifs, puis réessaie."
+        logger.exception("STONE custom AI API generation failed")
+        reply = "Je rencontre un problème de connexion avec mon IA STONE. Vérifie que le serveur IA et son tunnel sont actifs, puis réessaie."
     add_message(chat_id, "assistant", reply)
     try:
         await send_text(number, reply)
     except Exception:
         logger.exception("Evolution API send failed")
-        return {"received": True, "sent": False}
+        return {"received": True, "sent": False, "stage": "evolution_send"}
     return {"received": True, "sent": True}
